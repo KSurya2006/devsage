@@ -460,6 +460,7 @@ class HindsightService:
                 budget="mid",
                 context="Generating developer Bug Profile for DevSage dashboard.",
                 response_schema=reflect_schema,
+                include_facts=True,
             )
             structured = res.structured_output if isinstance(res.structured_output, dict) else {}
             if not structured and res.text:
