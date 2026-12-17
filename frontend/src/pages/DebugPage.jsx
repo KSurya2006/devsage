@@ -646,7 +646,7 @@ export default function DebugPage({ username, memoriesStats, onMemorySaved }) {
             </div>
 
             {/* Sticky Bottom Feedback Bar */}
-            <div className="sticky bottom-16 md:bottom-3 z-20 rounded-xl border border-slate-700/80 bg-slate-900/95 backdrop-blur-md p-3.5 shadow-xl space-y-2.5">
+            <div className="sticky bottom-3 z-20 rounded-xl border border-slate-700/80 bg-slate-900/95 backdrop-blur-md p-3.5 shadow-xl space-y-2.5">
               <div className="flex flex-col sm:flex-row gap-2">
                 <input
                   type="text"
@@ -688,9 +688,9 @@ export default function DebugPage({ username, memoriesStats, onMemorySaved }) {
         </div>
       )}
 
-      {/* Floating Toast positioned clear of bottom-right Netlify badge & mobile bottom bar */}
+      {/* Floating Toast positioned top-center / clear of bottom-right Netlify badge */}
       {toastMessage && (
-        <div className="fixed bottom-20 md:bottom-5 left-1/2 -translate-x-1/2 z-50 rounded-full border border-emerald-400/50 bg-slate-900/95 px-4 py-2 text-xs font-semibold text-emerald-200 shadow-lg shadow-emerald-950/50 backdrop-blur">
+        <div className="fixed bottom-16 md:bottom-6 left-1/2 -translate-x-1/2 z-50 rounded-full border border-emerald-400/50 bg-slate-900/95 px-4 py-2 text-xs font-semibold text-emerald-200 shadow-lg shadow-emerald-950/50 backdrop-blur">
           {toastMessage}
         </div>
       )}

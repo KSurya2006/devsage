@@ -332,7 +332,7 @@ class LLMService:
             "3. Provide `fix_diff` as a clean unified diff (`--- a/...`, `+++ b/...`) or clear before/after patch.\n"
             "4. Provide `suggested_test` as a concrete unit test verifying the fix.\n"
             "5. If recalled memories helped inform the diagnosis, list them in `memories_used` with their id, short summary, relevance, outcome (`worked` or `failed`), source_bank, repo, and date. If no memories applied or memory is disabled, return `[]`.\n"
-            "6. If any recalled memory represents a FAILED fix / DO-NOT-TRY anti-pattern relevant to this bug, format each warning concisely like `<failed fix> (failed in <repo>)` in `do_not_try`. Otherwise return `[]`.\n"
+            "6. If any recalled memory represents a FAILED fix / DO-NOT-TRY anti-pattern relevant to this bug, write a concise plain-English warning naming the failed technique and repository (example: 'Stripping tzinfo with .replace(tzinfo=None) (failed in owner/repo)'). Never use angle-bracket placeholders. Otherwise return `[]`.\n"
             "7. Set `confidence` between 0.0 and 1.0.\n"
             "8. Return valid JSON matching the requested schema.\n\n"
             f"Repository: {repo_full_name}\n"
@@ -354,6 +354,12 @@ class LLMService:
             parsed["memories_used"] = []
         if not has_failed_recall:
             parsed["do_not_try"] = []
+        else:
+            parsed["do_not_try"] = [
+                str(item).replace("<failed fix>", "that approach").strip()
+                for item in parsed["do_not_try"]
+                if str(item).strip()
+            ]
 
         parsed.setdefault("root_cause", "Unable to determine root cause.")
         if not parsed.get("root_cause_summary"):

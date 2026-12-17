@@ -495,6 +495,10 @@ class HindsightService:
             elif isinstance(res.based_on, list):
                 based_on_count = len(res.based_on)
 
+            if based_on_count == 0:
+                docs = await client.alist_documents(bank_id=d_bank, limit=1)
+                based_on_count = int(getattr(docs, "total", 0) or 0)
+
             return {
                 "username": username,
                 "bank_id": d_bank,

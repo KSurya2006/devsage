@@ -59,48 +59,46 @@ export default function Sidebar({ activePage, onNavigate, memoryCount }) {
         </div>
       </aside>
 
-      {/* Mobile Compact Header */}
-      <div className="flex md:hidden items-center justify-between px-4 py-3 border-b border-slate-800/80 bg-slate-900/80 backdrop-blur">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500/20 border border-indigo-400/30 text-indigo-300">
-            <Sparkles className="h-4 w-4" />
-          </div>
-          <div>
-            <h1 className="text-sm font-semibold text-white leading-tight">DevSage</h1>
-            <p className="text-[10px] text-slate-400 leading-tight">The Debugger That Remembers</p>
+      {/* Mobile Compact Header + 4-Column Tab Bar (clear of bottom-right Netlify badge) */}
+      <div className="md:hidden sticky top-0 z-30 border-b border-slate-800/80 bg-slate-900/95 backdrop-blur">
+        <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-800/60">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500/20 border border-indigo-400/30 text-indigo-300">
+              <Sparkles className="h-4 w-4" />
+            </div>
+            <div>
+              <h1 className="text-sm font-semibold text-white leading-tight">DevSage</h1>
+              <p className="text-[10px] text-slate-400 leading-tight">The Debugger That Remembers</p>
+            </div>
           </div>
         </div>
-      </div>
 
-      {/* Mobile Fixed Bottom Tab Bar (all 4 pages reachable without horizontal scroll) */}
-      <nav
-        aria-label="Mobile Navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-40 grid grid-cols-4 border-t border-slate-800 bg-slate-950/95 backdrop-blur-md"
-      >
-        {NAV_ITEMS.map(({ id, shortLabel, icon: Icon }) => {
-          const active = activePage === id
-          return (
-            <button
-              key={id}
-              type="button"
-              onClick={() => onNavigate(id)}
-              className={`relative flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-medium transition-colors ${
-                active ? 'text-indigo-300 bg-indigo-500/10' : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <div className="relative">
-                <Icon className="h-4 w-4" />
+        <nav aria-label="Mobile Navigation" className="grid grid-cols-4 gap-1 px-2 py-1.5">
+          {NAV_ITEMS.map(({ id, shortLabel, icon: Icon }) => {
+            const active = activePage === id
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => onNavigate(id)}
+                className={`flex items-center justify-center gap-1.5 rounded-lg py-2 px-1 text-xs font-medium transition-colors ${
+                  active
+                    ? 'bg-indigo-500/20 text-indigo-200 border border-indigo-500/40'
+                    : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5 shrink-0" />
+                <span>{shortLabel}</span>
                 {id === 'dashboard' && typeof memoryCount === 'number' && memoryCount > 0 && (
-                  <span className="absolute -top-1.5 -right-3 rounded-full bg-indigo-500 px-1.5 text-[9px] font-bold text-white leading-tight">
+                  <span className="rounded-full bg-indigo-500 px-1.5 py-0.2 text-[10px] font-bold text-white leading-tight">
                     {memoryCount}
                   </span>
                 )}
-              </div>
-              <span>{shortLabel}</span>
-            </button>
-          )
-        })}
-      </nav>
+              </button>
+            )
+          })}
+        </nav>
+      </div>
     </>
   )
 }
