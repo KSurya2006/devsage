@@ -305,32 +305,42 @@ class GitHubService:
                 if total_chars >= max_total_chars:
                     break
                 clean_path = path.lstrip("/")
-                resp = await client.get(
-                    f"{self.BASE_URL}/repos/{full_name}/contents/{clean_path}",
-                    params={"ref": branch},
-                    headers=self._headers(),
-                )
-                if resp.status_code == 404:
-                    continue
-                if resp.status_code in (403, 429):
-                    self._handle_error_response(resp, full_name)
-                if resp.status_code >= 400:
-                    continue
-
-                payload = resp.json()
-                if not isinstance(payload, dict):
-                    continue
                 text = ""
-                if payload.get("encoding") == "base64" and payload.get("content"):
-                    try:
-                        raw_bytes = base64.b64decode(payload["content"])
-                        text = raw_bytes.decode("utf-8", errors="replace")
-                    except Exception:
-                        continue
-                elif payload.get("download_url"):
-                    raw_resp = await client.get(payload["download_url"])
+
+                # Prefer raw.githubusercontent.com first when unauthenticated to
+                # conserve the 60 req/hr REST API quota on public repositories.
+                if not self.settings.github_token:
+                    raw_url = f"https://raw.githubusercontent.com/{full_name}/{branch}/{clean_path}"
+                    raw_resp = await client.get(raw_url)
                     if raw_resp.status_code == 200:
                         text = raw_resp.text
+
+                if not text:
+                    resp = await client.get(
+                        f"{self.BASE_URL}/repos/{full_name}/contents/{clean_path}",
+                        params={"ref": branch},
+                        headers=self._headers(),
+                    )
+                    if resp.status_code == 404:
+                        continue
+                    if resp.status_code in (403, 429):
+                        self._handle_error_response(resp, full_name)
+                    if resp.status_code >= 400:
+                        continue
+
+                    payload = resp.json()
+                    if not isinstance(payload, dict):
+                        continue
+                    if payload.get("encoding") == "base64" and payload.get("content"):
+                        try:
+                            raw_bytes = base64.b64decode(payload["content"])
+                            text = raw_bytes.decode("utf-8", errors="replace")
+                        except Exception:
+                            continue
+                    elif payload.get("download_url"):
+                        raw_resp = await client.get(payload["download_url"])
+                        if raw_resp.status_code == 200:
+                            text = raw_resp.text
 
                 if not text:
                     continue
