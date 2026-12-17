@@ -26,6 +26,7 @@ class LLMServiceError(Exception):
 DIAGNOSIS_JSON_SCHEMA: dict[str, Any] = {
     "type": "OBJECT",
     "properties": {
+        "root_cause_summary": {"type": "STRING"},
         "root_cause": {"type": "STRING"},
         "bug_type": {"type": "STRING"},
         "affected_files": {
@@ -46,6 +47,8 @@ DIAGNOSIS_JSON_SCHEMA: dict[str, Any] = {
                     "relevance": {"type": "STRING"},
                     "outcome": {"type": "STRING"},
                     "source_bank": {"type": "STRING"},
+                    "repo": {"type": "STRING"},
+                    "date": {"type": "STRING"},
                 },
                 "required": ["summary", "relevance", "outcome"],
             },
@@ -56,6 +59,7 @@ DIAGNOSIS_JSON_SCHEMA: dict[str, Any] = {
         },
     },
     "required": [
+        "root_cause_summary",
         "root_cause",
         "bug_type",
         "affected_files",
@@ -308,6 +312,7 @@ class LLMService:
             for mem in recalled_memories:
                 mem_lines.append(
                     f"- [id={mem.get('id', '')} | source={mem.get('source_bank', 'dev')} | "
+                    f"repo={mem.get('repo', '') or 'unknown'} | date={mem.get('date', '') or 'unknown'} | "
                     f"outcome={mem.get('outcome', 'unknown')} | tags={mem.get('tags', [])}]\n"
                     f"  {mem.get('text', '')}"
                 )
@@ -322,12 +327,12 @@ class LLMService:
             "Analyze the bug report using the provided repository source files and (when enabled) "
             "the developer's and repository's recalled Hindsight memories.\n\n"
             "Instructions:\n"
-            "1. Identify the exact root cause in the provided code.\n"
+            "1. Provide `root_cause_summary` as a single crisp one-line summary (under 140 chars), and `root_cause` as the full technical explanation.\n"
             "2. Classify `bug_type` as a concise lowercase slug (e.g. `datetime-timezone`, `auth-jwt`, `null-check`, `sql-query`).\n"
             "3. Provide `fix_diff` as a clean unified diff (`--- a/...`, `+++ b/...`) or clear before/after patch.\n"
             "4. Provide `suggested_test` as a concrete unit test verifying the fix.\n"
-            "5. If recalled memories helped inform the diagnosis, list them in `memories_used` with their id, a short summary, why they were relevant, outcome (`worked` or `failed`), and source_bank. If no memories applied or memory is disabled, return an empty list `[]`.\n"
-            "6. If any recalled memory represents a FAILED fix / DO-NOT-TRY anti-pattern relevant to this bug, list clear warnings in `do_not_try`. Otherwise return `[]`.\n"
+            "5. If recalled memories helped inform the diagnosis, list them in `memories_used` with their id, short summary, relevance, outcome (`worked` or `failed`), source_bank, repo, and date. If no memories applied or memory is disabled, return `[]`.\n"
+            "6. If any recalled memory represents a FAILED fix / DO-NOT-TRY anti-pattern relevant to this bug, format each warning concisely like `<failed fix> (failed in <repo>)` in `do_not_try`. Otherwise return `[]`.\n"
             "7. Set `confidence` between 0.0 and 1.0.\n"
             "8. Return valid JSON matching the requested schema.\n\n"
             f"Repository: {repo_full_name}\n"
@@ -351,6 +356,9 @@ class LLMService:
             parsed["do_not_try"] = []
 
         parsed.setdefault("root_cause", "Unable to determine root cause.")
+        if not parsed.get("root_cause_summary"):
+            first_sentence = str(parsed["root_cause"]).split(".")[0].strip()
+            parsed["root_cause_summary"] = first_sentence[:140]
         parsed.setdefault("bug_type", "general")
         parsed.setdefault("affected_files", list(file_contents.keys()))
         parsed.setdefault("fix_explanation", "")
@@ -364,5 +372,20 @@ class LLMService:
             parsed["memories_used"] = []
         if not isinstance(parsed.get("do_not_try"), list):
             parsed["do_not_try"] = []
+
+        # Enrich cited memories with exact repo/date from Hindsight recall payload.
+        recall_by_id = {m.get("id"): m for m in recalled_memories if m.get("id")}
+        fallback_worked = next((m for m in recalled_memories if m.get("outcome") == "worked"), None)
+        for ref in parsed["memories_used"]:
+            if not isinstance(ref, dict):
+                continue
+            src = recall_by_id.get(ref.get("id")) or fallback_worked or (recalled_memories[0] if recalled_memories else None)
+            if src:
+                if not ref.get("repo"):
+                    ref["repo"] = src.get("repo", "")
+                if not ref.get("date"):
+                    ref["date"] = src.get("date", "")
+                if not ref.get("source_bank"):
+                    ref["source_bank"] = src.get("source_bank", "dev")
 
         return parsed, provider, model

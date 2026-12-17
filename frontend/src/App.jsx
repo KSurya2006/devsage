@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Loader2 } from 'lucide-react'
 import Sidebar from './components/Sidebar'
 import TopBar from './components/TopBar'
 import DebugPage from './pages/DebugPage'
@@ -13,7 +14,8 @@ export default function App() {
   const [sessionMessage, setSessionMessage] = useState('')
 
   const [health, setHealth] = useState(null)
-  const [healthLoading, setHealthLoading] = useState(false)
+  const [healthLoading, setHealthLoading] = useState(true)
+  const [wakingUpBanner, setWakingUpBanner] = useState(false)
 
   const [memoriesData, setMemoriesData] = useState(null)
   const [memoriesLoading, setMemoriesLoading] = useState(false)
@@ -25,6 +27,10 @@ export default function App() {
 
   const refreshHealth = useCallback(async () => {
     setHealthLoading(true)
+    const slowTimer = setTimeout(() => {
+      setWakingUpBanner(true)
+    }, 5000)
+
     try {
       const data = await api.getHealth()
       setHealth(data)
@@ -36,6 +42,8 @@ export default function App() {
         github: { connected: false, detail: err.message },
       })
     } finally {
+      clearTimeout(slowTimer)
+      setWakingUpBanner(false)
       setHealthLoading(false)
     }
   }, [])
@@ -69,10 +77,10 @@ export default function App() {
 
   const initUserSession = useCallback(
     async (user) => {
-      setSessionMessage('Connecting bank...')
+      setSessionMessage(`Connecting dev-${user}…`)
       try {
         const res = await api.initSession(user)
-        setSessionMessage(`Ready (${res.bank_id})`)
+        setSessionMessage(`Memory bank: ${res.bank_id} ✓`)
       } catch (err) {
         setSessionMessage(err.message)
       }
@@ -97,7 +105,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col md:flex-row bg-slate-950 text-slate-100">
+    <div className="min-h-screen flex flex-col md:flex-row bg-slate-950 text-slate-100 overflow-x-hidden">
       <Sidebar
         activePage={activePage}
         onNavigate={(page) => {
@@ -118,9 +126,20 @@ export default function App() {
           sessionMessage={sessionMessage}
         />
 
-        <main className="flex-1 p-5 md:p-8 max-w-6xl w-full mx-auto">
+        {wakingUpBanner && (
+          <div className="flex items-center justify-center gap-2 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-xs font-medium text-amber-200">
+            <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
+            <span>Waking up server (free tier), ~30s…</span>
+          </div>
+        )}
+
+        <main className="flex-1 p-4 sm:p-5 md:p-8 pb-24 md:pb-16 max-w-6xl w-full mx-auto min-w-0">
           {activePage === 'debug' && (
-            <DebugPage username={username} onMemorySaved={() => loadMemories(username)} />
+            <DebugPage
+              username={username}
+              memoriesStats={memoriesData?.stats}
+              onMemorySaved={() => loadMemories(username)}
+            />
           )}
           {activePage === 'dashboard' && (
             <MemoryDashboardPage

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import re
 from dataclasses import dataclass
@@ -292,66 +293,74 @@ class GitHubService:
         repo: str,
         branch: str,
         paths: list[str],
+        max_file_lines: int = 300,
         max_file_chars: int = 15000,
-        max_total_chars: int = 55000,
+        max_total_chars: int = 50000,
     ) -> dict[str, str]:
-        """Fetch contents for selected file paths within size caps."""
-        contents: dict[str, str] = {}
-        total_chars = 0
+        """Fetch contents for selected file paths in parallel within line/byte caps."""
         full_name = f"{owner}/{repo}"
 
-        async with httpx.AsyncClient(timeout=20.0) as client:
-            for path in paths:
-                if total_chars >= max_total_chars:
-                    break
-                clean_path = path.lstrip("/")
-                text = ""
+        async def _fetch_one(client: httpx.AsyncClient, path: str) -> tuple[str, str]:
+            clean_path = path.lstrip("/")
+            text = ""
 
-                # Prefer raw.githubusercontent.com first when unauthenticated to
-                # conserve the 60 req/hr REST API quota on public repositories.
-                if not self.settings.github_token:
-                    raw_url = f"https://raw.githubusercontent.com/{full_name}/{branch}/{clean_path}"
-                    raw_resp = await client.get(raw_url)
+            # Prefer raw.githubusercontent.com first when unauthenticated to
+            # conserve the 60 req/hr REST API quota on public repositories.
+            if not self.settings.github_token:
+                raw_url = f"https://raw.githubusercontent.com/{full_name}/{branch}/{clean_path}"
+                raw_resp = await client.get(raw_url)
+                if raw_resp.status_code == 200:
+                    text = raw_resp.text
+
+            if not text:
+                resp = await client.get(
+                    f"{self.BASE_URL}/repos/{full_name}/contents/{clean_path}",
+                    params={"ref": branch},
+                    headers=self._headers(),
+                )
+                if resp.status_code == 404:
+                    return clean_path, ""
+                if resp.status_code in (403, 429):
+                    self._handle_error_response(resp, full_name)
+                if resp.status_code >= 400:
+                    return clean_path, ""
+
+                payload = resp.json()
+                if not isinstance(payload, dict):
+                    return clean_path, ""
+                if payload.get("encoding") == "base64" and payload.get("content"):
+                    try:
+                        raw_bytes = base64.b64decode(payload["content"])
+                        text = raw_bytes.decode("utf-8", errors="replace")
+                    except Exception:
+                        return clean_path, ""
+                elif payload.get("download_url"):
+                    raw_resp = await client.get(payload["download_url"])
                     if raw_resp.status_code == 200:
                         text = raw_resp.text
 
-                if not text:
-                    resp = await client.get(
-                        f"{self.BASE_URL}/repos/{full_name}/contents/{clean_path}",
-                        params={"ref": branch},
-                        headers=self._headers(),
-                    )
-                    if resp.status_code == 404:
-                        continue
-                    if resp.status_code in (403, 429):
-                        self._handle_error_response(resp, full_name)
-                    if resp.status_code >= 400:
-                        continue
+            if not text:
+                return clean_path, ""
 
-                    payload = resp.json()
-                    if not isinstance(payload, dict):
-                        continue
-                    if payload.get("encoding") == "base64" and payload.get("content"):
-                        try:
-                            raw_bytes = base64.b64decode(payload["content"])
-                            text = raw_bytes.decode("utf-8", errors="replace")
-                        except Exception:
-                            continue
-                    elif payload.get("download_url"):
-                        raw_resp = await client.get(payload["download_url"])
-                        if raw_resp.status_code == 200:
-                            text = raw_resp.text
+            lines = text.splitlines()
+            if len(lines) > max_file_lines:
+                text = "\n".join(lines[:max_file_lines]) + f"\n... [truncated at {max_file_lines} lines]"
+            if len(text) > max_file_chars:
+                text = text[:max_file_chars] + "\n... [truncated at 15 KB]"
+            return clean_path, text
 
-                if not text:
-                    continue
-                if len(text) > max_file_chars:
-                    text = text[:max_file_chars] + "\n... [truncated]"
+        async with httpx.AsyncClient(timeout=20.0) as client:
+            results = await asyncio.gather(*[_fetch_one(client, p) for p in paths])
 
-                remaining_budget = max_total_chars - total_chars
-                if len(text) > remaining_budget:
-                    text = text[:remaining_budget] + "\n... [total budget reached]"
-
-                contents[clean_path] = text
-                total_chars += len(text)
+        contents: dict[str, str] = {}
+        total_chars = 0
+        for clean_path, text in results:
+            if not text or total_chars >= max_total_chars:
+                continue
+            remaining_budget = max_total_chars - total_chars
+            if len(text) > remaining_budget:
+                text = text[:remaining_budget] + "\n... [total budget reached]"
+            contents[clean_path] = text
+            total_chars += len(text)
 
         return contents

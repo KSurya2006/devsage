@@ -186,7 +186,7 @@ export default function MemoryDashboardPage({
                   </div>
                 </div>
 
-                <p className="text-sm leading-relaxed text-slate-200 whitespace-pre-wrap">
+                <p className="text-sm leading-relaxed text-slate-200 whitespace-pre-wrap break-words">
                   {mem.text}
                 </p>
 

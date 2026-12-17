@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import uuid
@@ -165,26 +166,43 @@ class HindsightService:
         seen_texts: set[str] = set()
 
         try:
-            for bank_id, source_label in ((d_bank, "dev"), (r_bank, "repo")):
-                res = await client.arecall(
-                    bank_id=bank_id,
+            dev_res, repo_res = await asyncio.gather(
+                client.arecall(
+                    bank_id=d_bank,
                     query=query,
                     budget="mid",
                     max_tokens=2048,
-                )
+                ),
+                client.arecall(
+                    bank_id=r_bank,
+                    query=query,
+                    budget="mid",
+                    max_tokens=2048,
+                ),
+            )
+            for res, source_label in ((dev_res, "dev"), (repo_res, "repo")):
                 for item in res.results or []:
                     norm = (item.text or "").strip()
                     if not norm or norm in seen_texts:
                         continue
                     seen_texts.add(norm)
-                    outcome = _infer_outcome(item.tags, item.metadata, norm)
+                    tags = list(item.tags or [])
+                    meta = dict(item.metadata or {})
+                    outcome = _infer_outcome(tags, meta, norm)
+                    recalled_repo = str(
+                        meta.get("repo") or _extract_tag_value(tags, "repo:", "")
+                    )
+                    raw_date = item.mentioned_at or item.occurred_start or item.occurred_end
+                    date_str = str(raw_date)[:10] if raw_date else ""
                     combined.append(
                         {
                             "id": item.id,
                             "text": norm,
                             "source_bank": source_label,
                             "outcome": outcome,
-                            "tags": list(item.tags or []),
+                            "repo": recalled_repo,
+                            "date": date_str,
+                            "tags": tags,
                             "context": item.context,
                         }
                     )

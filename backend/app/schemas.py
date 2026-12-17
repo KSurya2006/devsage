@@ -55,9 +55,12 @@ class MemoryReference(BaseModel):
     relevance: str = ""
     outcome: str = "worked"
     source_bank: str = "dev"
+    repo: str = ""
+    date: str = ""
 
 
 class DiagnosisResult(BaseModel):
+    root_cause_summary: str = ""
     root_cause: str
     bug_type: str = "general"
     affected_files: list[str] = Field(default_factory=list)
@@ -72,7 +75,7 @@ class DiagnosisResult(BaseModel):
 class TraceStep(BaseModel):
     step: str
     title: str
-    status: Literal["done", "skipped", "error"]
+    status: Literal["running", "done", "skipped", "error"]
     detail: str
     duration_ms: int = 0
 
@@ -82,6 +85,8 @@ class RecalledMemoryItem(BaseModel):
     text: str
     source_bank: str
     outcome: str
+    repo: str = ""
+    date: str = ""
     tags: list[str] = Field(default_factory=list)
     context: str | None = None
 

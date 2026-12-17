@@ -113,11 +113,78 @@ async def test_diagnose_bug_citation_and_do_not_try_guard(monkeypatch):
         repo_full_name="KSurya2006/devsage-demo-repo-b",
         bug_description="TypeError",
         file_contents={"app.py": "print(1)"},
-        recalled_memories=[{"id": "m2", "outcome": "failed", "text": "DO NOT TRY"}],
+        recalled_memories=[
+            {
+                "id": "m2",
+                "outcome": "failed",
+                "repo": "KSurya2006/devsage-demo-repo-a",
+                "date": "2026-12-17",
+                "text": "DO NOT TRY",
+            }
+        ],
         use_memory=True,
     )
     assert len(res_failed["memories_used"]) == 1
+    assert res_failed["memories_used"][0]["repo"] == "KSurya2006/devsage-demo-repo-a"
     assert res_failed["do_not_try"] == ["Do not strip tzinfo"]
+    assert res_failed["root_cause_summary"]
+
+
+def test_diagnose_stream_endpoint_emits_steps_and_result(monkeypatch):
+    from app.routes import diagnose as diagnose_route
+
+    async def fake_pipeline(_payload):
+        yield {
+            "event": "step",
+            "data": {
+                "step": "understand",
+                "title": "Understand",
+                "status": "done",
+                "detail": "ok",
+                "duration_ms": 1,
+            },
+        }
+        yield {
+            "event": "result",
+            "data": {
+                "username": "alice",
+                "repo": "KSurya2006/devsage-demo-repo-a",
+                "use_memory": True,
+                "provider": "gemini",
+                "model": "gemini-3.1-flash-lite",
+                "files_inspected": ["app.py"],
+                "diagnosis": {
+                    "root_cause_summary": "Naive vs aware datetime comparison",
+                    "root_cause": "Full explanation",
+                    "bug_type": "datetime-timezone",
+                    "affected_files": ["app.py"],
+                    "fix_explanation": "Use UTC aware",
+                    "fix_diff": "-a\n+b",
+                    "suggested_test": "assert True",
+                    "confidence": 0.9,
+                    "memories_used": [],
+                    "do_not_try": [],
+                },
+                "trace": [],
+                "recalled_memories": [],
+            },
+        }
+
+    monkeypatch.setattr(diagnose_route, "_run_diagnosis_pipeline", fake_pipeline)
+    client = TestClient(app)
+    resp = client.post(
+        "/diagnose/stream",
+        json={
+            "username": "alice",
+            "repo_url": "https://github.com/KSurya2006/devsage-demo-repo-a",
+            "bug_description": "TypeError on datetime",
+            "use_memory": True,
+        },
+    )
+    assert resp.status_code == 200
+    assert "text/event-stream" in resp.headers["content-type"]
+    assert '"event": "step"' in resp.text
+    assert '"event": "result"' in resp.text
 
 
 def test_api_validation_and_bad_url_contracts():
