@@ -127,10 +127,12 @@ Open `http://localhost:5173`.
 
 ---
 
-## Deployment Guide (Render + Vercel)
+## Deployment Guide (Render Backend + Netlify Frontend)
 
-### Step 1: Push Project to GitHub
-Push this repository to a public GitHub repo (e.g., `https://github.com/<your-username>/devsage`).
+> Note: Netlify hosts the static React/Vite frontend (`frontend/dist`), while the Python FastAPI backend deploys to Render (`backend/render.yaml`).
+
+### Step 1: Push Project & Demo Repos to GitHub
+Push this repository to a public GitHub repo (e.g., `https://github.com/<your-username>/devsage`), and push `demo-repos/repo-a-jwt-auth` and `demo-repos/repo-b-session-guard` as two public GitHub repos using `demo-repos/push_demo_repos.ps1`.
 
 ### Step 2: Deploy Backend on Render
 1. Go to [Render Dashboard](https://dashboard.render.com) → **New +** → **Web Service** (or **Blueprint** using `backend/render.yaml`).
@@ -146,21 +148,19 @@ Push this repository to a public GitHub repo (e.g., `https://github.com/<your-us
    - `GEMINI_MODEL` = `gemini-3.1-flash-lite`
    - `GROQ_API_KEY` = (optional) your Groq key
    - `GITHUB_TOKEN` = (optional) GitHub personal access token
-   - `FRONTEND_ORIGIN` = (set after deploying Vercel, e.g. `https://devsage.vercel.app`)
+   - `FRONTEND_ORIGIN` = (set after deploying Netlify, e.g. `https://your-site.netlify.app`)
 4. Deploy and verify `https://<your-render-service>.onrender.com/health` and `/docs`.
 
-### Step 3: Deploy Frontend on Vercel
-1. Go to [Vercel Dashboard](https://vercel.com/new) → **Add New Project** → import your `devsage` GitHub repo.
-2. Under **Configure Project**:
-   - **Framework Preset**: `Vite`
-   - **Root Directory**: `frontend`
-   - **Build Command**: `npm run build`
-   - **Output Directory**: `dist`
-3. Under **Environment Variables**, add:
-   - **Name**: `VITE_API_URL`
+### Step 3: Deploy Frontend on Netlify
+1. Go to [Netlify](https://app.netlify.com) → **Add new site** → **Import an existing project** → connect GitHub and select your `devsage` repo.
+2. Netlify will automatically read the root `netlify.toml` (or set **Base directory**: `frontend`, **Build command**: `npm run build`, **Publish directory**: `frontend/dist`).
+3. Under **Site configuration → Environment variables** (or **Show advanced → New variable** during setup), add:
+   - **Key**: `VITE_API_URL`
    - **Value**: `https://<your-render-service>.onrender.com` (no trailing slash)
-4. Click **Deploy**.
-5. Copy your live Vercel URL (e.g., `https://devsage.vercel.app`), go back to **Render → Environment Variables → `FRONTEND_ORIGIN`**, paste that exact URL, and trigger a manual/auto redeploy on Render so CORS allows the frontend origin.
+4. Click **Deploy site** (if you add `VITE_API_URL` after the first build, trigger **Deploys → Trigger deploy → Clear cache and deploy site** so Vite embeds the backend URL).
+5. Copy your live Netlify URL (e.g., `https://devsage-app.netlify.app`), go back to **Render → Environment Variables → `FRONTEND_ORIGIN`**, paste that exact URL, and redeploy Render so CORS allows your Netlify site.
+
+*(Alternative: Vercel is also supported via `frontend/vercel.json` with Root Directory `frontend` and `VITE_API_URL` set in Project Environment Variables.)*
 
 ---
 
