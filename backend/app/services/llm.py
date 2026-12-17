@@ -339,9 +339,15 @@ class LLMService:
         raw, provider, model = await self._generate(prompt, response_schema=DIAGNOSIS_JSON_SCHEMA)
         parsed = _extract_json_object(raw)
 
-        # Normalize expected fields defensively
-        if not use_memory:
+        # Normalize expected fields defensively and ensure citations/DO-NOT-TRY
+        # strictly reflect actual recalled Hindsight memories.
+        has_recalled = bool(use_memory and recalled_memories)
+        has_failed_recall = bool(
+            use_memory and any(m.get("outcome") == "failed" for m in recalled_memories)
+        )
+        if not has_recalled:
             parsed["memories_used"] = []
+        if not has_failed_recall:
             parsed["do_not_try"] = []
 
         parsed.setdefault("root_cause", "Unable to determine root cause.")
